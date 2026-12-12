@@ -36,16 +36,11 @@
 
     #preview { max-width: 100%; max-height: 220px; border-radius: 12px; display: none; margin: 0 auto 12px; object-fit: cover; }
     
-    /* Inputs nativos visíveis sem truque de opacity:0 */
     .native-picker-group { display: flex; flex-direction: column; gap: 10px; }
     .native-picker-row { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
     .native-picker-row span { font-size: 0.78rem; color: var(--muted); }
     
-    input[type="file"] {
-      color: var(--text);
-      font-size: 0.85rem;
-      width: 100%;
-    }
+    input[type="file"] { color: var(--text); font-size: 0.85rem; width: 100%; }
     input[type="file"]::file-selector-button {
       background: var(--primary);
       color: #000;
@@ -68,7 +63,7 @@
     .btn-sm { padding: 8px 12px; font-size: 0.82rem; width: auto; }
     .btn-danger { background: var(--danger); color: white; }
 
-    .status-box { font-size: 0.84rem; color: var(--primary); margin-top: 12px; text-align: center; display: none; padding: 8px; background: var(--bg); border-radius: 8px; }
+    .status-box { font-size: 0.84rem; color: var(--primary); margin-top: 12px; text-align: center; display: none; padding: 10px; background: var(--bg); border-radius: 8px; border: 1px solid var(--border); }
 
     .discovery-box { display: none; background: var(--bg); border: 1px solid var(--accent); border-radius: 12px; padding: 14px; margin-top: 14px; }
     .discovery-box h3 { font-size: 0.95rem; color: #93c5fd; margin-bottom: 6px; }
@@ -76,12 +71,19 @@
     .chips-container { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
     .chip { background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 5px 10px; border-radius: 14px; font-size: 0.78rem; cursor: pointer; }
 
+    /* Resultados automáticos da pesquisa web sobre o que é o item */
+    .web-info-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+    .web-info-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 0.82rem; }
+    .web-info-card strong { color: #93c5fd; display: block; margin-bottom: 3px; font-size: 0.88rem; }
+    .web-info-card p { color: var(--muted); line-height: 1.35; }
+    .web-info-tag { display: inline-block; font-size: 0.7rem; background: var(--bg); color: var(--primary); padding: 2px 6px; border-radius: 4px; margin-top: 5px; }
+
     .input-group { display: flex; gap: 8px; margin-bottom: 10px; }
     input[type="text"], input[type="number"] { background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 10px 12px; border-radius: 8px; font-size: 0.92rem; width: 100%; }
     input:focus { outline: none; border-color: var(--primary); }
 
     #calorie-step { display: none; border-color: var(--primary); }
-    .results-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .results-list { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
     .result-item { background: var(--bg); padding: 10px; border-radius: 8px; border: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
     .result-item:hover { border-color: var(--primary); }
     .result-info h4 { font-size: 0.9rem; margin-bottom: 2px; }
@@ -105,7 +107,7 @@
 
   <header>
     <h1>NutriSnap Open</h1>
-    <span class="badge">v2.2 • Seletor Nativo</span>
+    <span class="badge">v2.3 • Busca Automática</span>
   </header>
 
   <div class="summary-card">
@@ -127,9 +129,9 @@
     </div>
   </div>
 
-  <!-- ETAPA 1 -->
+  <!-- ETAPA 1: IDENTIFICAR E PESQUISAR O QUE É O PRODUTO/PRATO -->
   <div class="step-card">
-    <div class="step-title"><span class="step-num">1</span> Identificar Produto ou Prato</div>
+    <div class="step-title"><span class="step-num">1</span> Identificar e Pesquisar Produto / Prato</div>
     
     <img id="preview" alt="Prévia da foto">
     
@@ -147,27 +149,31 @@
     <div class="status-box" id="ai-status">Aguardando imagem...</div>
 
     <div class="discovery-box" id="discovery-box">
-      <h3 id="discovery-title">🔎 Produto / Prato Identificado</h3>
-      <p class="discovery-desc" id="discovery-info">Confira ou ajuste o nome abaixo antes de calcular as calorias:</p>
+      <h3 id="discovery-title">🔎 Resultado da Identificação</h3>
+      <p class="discovery-desc" id="discovery-info">Confira o termo detectado ou toque em uma sugestão:</p>
       
       <div class="chips-container" id="detected-chips"></div>
 
       <div class="input-group">
-        <input type="text" id="identified-name" placeholder="Nome do produto ou prato...">
+        <input type="text" id="identified-name" placeholder="Ex: chocolate em po nestle, prato feito...">
+        <button type="button" class="btn btn-blue btn-sm" onclick="runWebDiscovery()">Pesquisar</button>
       </div>
 
+      <!-- Informações encontradas automaticamente na internet sobre o item -->
+      <div class="web-info-list" id="web-info-list"></div>
+
       <div style="display: flex; gap: 8px; flex-direction: column;">
-        <button type="button" class="btn btn-blue" onclick="searchAboutItem()">
-          🌐 Pesquisar o que é este produto/prato na Web
+        <button type="button" class="btn btn-secondary" onclick="openGoogleTab()">
+          🌐 Abrir busca completa no Google
         </button>
         <button type="button" class="btn" onclick="proceedToCalories()">
-          ➡️ Confirmar e Partir para Cálculo de Calorias
+          ➡️ Partir para Cálculo de Calorias
         </button>
       </div>
     </div>
   </div>
 
-  <!-- ETAPA 2 -->
+  <!-- ETAPA 2: CÁLCULO DE CALORIAS -->
   <div class="step-card" id="calorie-step">
     <div class="step-title"><span class="step-num">2</span> Cálculo Aproximado de Calorias</div>
     
@@ -176,7 +182,7 @@
       <button type="button" class="btn btn-sm" onclick="searchFood()">Buscar</button>
     </div>
     
-    <div class="loader" id="loader">Consultando base nutricional aberta...</div>
+    <div class="loader" id="loader">Calculando opções nutricionais...</div>
     <div class="results-list" id="results-list"></div>
 
     <div class="portion-modal" id="portion-modal">
@@ -225,6 +231,8 @@
       { name: "Banana prata", kcal: 98, prot: 1.3, carb: 26.0, fat: 0.1 }
     ];
 
+    const QUICK_CATEGORIES = ["chocolate em po", "achocolatado", "biscoito", "prato feito", "pao frances", "frango grelhado"];
+
     const NON_FOOD_BLOCKLIST = [
       "band aid", "bandage", "cellular telephone", "ipod", "remote control", 
       "wallet", "envelope", "book", "screen", "monitor", "mouse", "soap dispenser", "lighter"
@@ -238,10 +246,10 @@
       "cheeseburger": "hambúrguer",
       "hotdog": "cachorro quente",
       "french loaf": "pão francês",
-      "chocolate sauce": "chocolate em pó / calda",
+      "chocolate sauce": "chocolate em pó",
       "ice cream": "sorvete",
       "coffee mug": "café",
-      "cup": "achocolatado / bebida",
+      "cup": "achocolatado",
       "cookie": "biscoito",
       "biscuit": "biscoito",
       "plate": "prato feito",
@@ -254,6 +262,14 @@
     let selectedFood = null;
     let visionModel = null;
 
+    // Helper de timeout para nunca travar o celular esperando rede ou IA pesada
+    function withTimeout(promise, ms) {
+      return Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), ms))
+      ]);
+    }
+
     function handleImageFile(inputEl) {
       const statusEl = document.getElementById('ai-status');
       statusEl.style.display = 'block';
@@ -264,15 +280,16 @@
       }
 
       const file = inputEl.files[0];
-      statusEl.textContent = `⏳ Lendo imagem (${file.name})...`;
+      statusEl.textContent = `⏳ Preparando imagem (${file.name})...`;
 
       const reader = new FileReader();
       reader.onload = function(event) {
         const img = new Image();
         img.onload = async function() {
           try {
+            // Redimensiona para 600px ANTES de rodar qualquer IA/OCR (evita travar memória no Android)
             const canvas = document.createElement('canvas');
-            const MAX_WIDTH = 650;
+            const MAX_WIDTH = 600;
             const scale = img.width > MAX_WIDTH ? (MAX_WIDTH / img.width) : 1;
             canvas.width = Math.round(img.width * scale);
             canvas.height = Math.round(img.height * scale);
@@ -287,50 +304,48 @@
             document.getElementById('calorie-step').style.display = 'none';
             document.getElementById('discovery-box').style.display = 'none';
 
-            await identifyImageFirst(img);
+            await identifyAndSearch(canvas);
           } catch (err) {
-            statusEl.textContent = "Erro ao processar foto: " + err.message;
+            statusEl.textContent = "Falha ao processar imagem. Abrindo busca manual...";
             showDiscoveryCard([], []);
           }
         };
         img.onerror = function() {
-          statusEl.textContent = "O arquivo escolhido não é uma imagem válida.";
+          statusEl.textContent = "Arquivo inválido. Escolha uma foto JPEG ou PNG.";
         };
         img.src = event.target.result;
-      };
-
-      reader.onerror = function() {
-        statusEl.textContent = "Falha ao ler arquivo da galeria. Tente outra foto.";
       };
 
       reader.readAsDataURL(file);
     }
 
-    async function identifyImageFirst(imgElement) {
+    async function identifyAndSearch(resizedCanvas) {
       const statusEl = document.getElementById('ai-status');
       statusEl.style.display = 'block';
-      statusEl.textContent = "🔍 1/3 Verificando código de barras...";
 
+      // 1. Código de barras (limite 2s)
+      statusEl.textContent = "🔍 1/3 Verificando código de barras...";
       if ('BarcodeDetector' in window) {
         try {
           const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
-          const barcodes = await detector.detect(imgElement);
+          const barcodes = await withTimeout(detector.detect(resizedCanvas), 2000);
           if (barcodes.length > 0) {
             const code = barcodes[0].rawValue;
-            statusEl.textContent = `✅ Código de barras ${code} encontrado! Buscando produto...`;
+            statusEl.textContent = `✅ Código ${code} lido! Pesquisando produto...`;
             await lookupBarcodeInfo(code);
             return;
           }
         } catch (err) {}
       }
 
-      statusEl.textContent = "🔤 2/3 Lendo textos da embalagem / rótulo...";
+      // 2. OCR na imagem reduzida (limite 7s para nunca travar no download de idioma)
+      statusEl.textContent = "🔤 2/3 Lendo textos da embalagem (até 7s)...";
       let ocrTerms = [];
       try {
         if (window.Tesseract) {
-          const ocrResult = await Tesseract.recognize(imgElement, 'por');
-          const rawText = ocrResult.data.text || "";
-          const stopWords = ['alto', 'acucar', 'adicionado', 'peso', 'liq', 'cont', 'neto', 'sugestao', 'consumo', 'para', 'com', 'sem', 'cacau'];
+          const ocrResult = await withTimeout(Tesseract.recognize(currentPhotoBase64, 'por'), 7000);
+          const rawText = (ocrResult && ocrResult.data && ocrResult.data.text) ? ocrResult.data.text : "";
+          const stopWords = ['alto', 'acucar', 'adicionado', 'peso', 'liq', 'cont', 'neto', 'sugestao', 'consumo', 'para', 'com', 'sem'];
           
           const words = rawText
             .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -343,14 +358,15 @@
         }
       } catch (e) {}
 
-      statusEl.textContent = "🧠 3/3 Analisando formato visual...";
+      // 3. Visão computacional na imagem reduzida (limite 5s)
+      statusEl.textContent = "🧠 3/3 Identificando alimento visualmente...";
       let visualTerms = [];
       try {
         if (!visionModel && window.mobilenet) {
-          visionModel = await mobilenet.load({ version: 2, alpha: 0.5 });
+          visionModel = await withTimeout(mobilenet.load({ version: 2, alpha: 0.5 }), 4000);
         }
         if (visionModel) {
-          const predictions = await visionModel.classify(imgElement, 4);
+          const predictions = await withTimeout(visionModel.classify(resizedCanvas, 4), 4000);
           predictions.forEach(p => {
             const raw = p.className.split(',')[0].toLowerCase().trim();
             const isBlocked = NON_FOOD_BLOCKLIST.some(bad => raw.includes(bad));
@@ -369,20 +385,19 @@
     async function lookupBarcodeInfo(barcode) {
       const statusEl = document.getElementById('ai-status');
       try {
-        const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${barcode}.json`);
+        const res = await withTimeout(fetch(`https://world.openfoodfacts.org/api/v0/product/${barcode}.json`), 6000);
         const data = await res.json();
         statusEl.style.display = 'none';
 
         if (data.status === 1 && data.product) {
           const prod = data.product;
           const fullName = `${prod.product_name || 'Produto'} ${prod.brands ? '- ' + prod.brands : ''}`.trim();
-          const info = prod.generic_name || prod.categories || "Produto industrializado localizado via código de barras.";
           
           document.getElementById('discovery-box').style.display = 'block';
-          document.getElementById('discovery-title').textContent = `✅ Produto Identificado (Código ${barcode})`;
-          document.getElementById('discovery-info').textContent = info;
+          document.getElementById('discovery-title').textContent = `✅ Produto Encontrado (Código ${barcode})`;
           document.getElementById('identified-name').value = fullName;
           document.getElementById('detected-chips').innerHTML = '';
+          await runWebDiscovery();
           return;
         }
       } catch (e) {}
@@ -391,7 +406,7 @@
       showDiscoveryCard([], []);
     }
 
-    function showDiscoveryCard(ocrTerms, visualTerms) {
+    async function showDiscoveryCard(ocrTerms, visualTerms) {
       const box = document.getElementById('discovery-box');
       const chipsEl = document.getElementById('detected-chips');
       const nameInput = document.getElementById('identified-name');
@@ -400,29 +415,99 @@
       box.style.display = 'block';
       chipsEl.innerHTML = '';
 
-      const allSuggestions = [...new Set([...ocrTerms, ...visualTerms])];
+      const detected = [...new Set([...ocrTerms, ...visualTerms])];
+      const chipsToShow = detected.length > 0 ? detected : QUICK_CATEGORIES;
 
       if (ocrTerms.length > 0) {
-        const bestGuess = ocrTerms.slice(0, 3).join(' ');
-        nameInput.value = bestGuess;
-        infoEl.textContent = "Texto lido na imagem! Pesquise sobre esse produto na web ou confirme para calcular as calorias:";
+        nameInput.value = ocrTerms.slice(0, 3).join(' ');
+        infoEl.textContent = "Texto lido na embalagem! Pesquisando informações na internet:";
       } else if (visualTerms.length > 0) {
         nameInput.value = visualTerms[0];
-        infoEl.textContent = "Alimento identificado visualmente. Confira se o nome está correto antes de calcular:";
+        infoEl.textContent = "Alimento identificado visualmente! Pesquisando informações na internet:";
       } else {
         nameInput.value = "";
-        infoEl.textContent = "Não foi possível ler o rótulo com nitidez. Digite o que é o produto ou prato abaixo:";
+        infoEl.textContent = "Não foi possível ler texto nítido na foto. Toque em uma categoria abaixo ou digite o nome para pesquisar:";
       }
 
-      allSuggestions.forEach(term => {
+      chipsToShow.forEach(term => {
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'chip';
-        chip.textContent = `+ ${term}`;
+        chip.textContent = `🔍 ${term}`;
         chip.onclick = () => {
-          nameInput.value = nameInput.value ? `${nameInput.value} ${term}` : term;
+          nameInput.value = term;
+          runWebDiscovery();
         };
         chipsEl.appendChild(chip);
+      });
+
+      // Dispara a pesquisa automática na internet imediatamente se houver termo identificado
+      if (nameInput.value.trim()) {
+        await runWebDiscovery();
+      }
+    }
+
+    // Pesquisa automaticamente na internet (Open Food Facts + Wikipédia PT-BR) o que é o produto/prato
+    async function runWebDiscovery() {
+      const term = document.getElementById('identified-name').value.trim();
+      const listEl = document.getElementById('web-info-list');
+      if (!term) return;
+
+      listEl.innerHTML = `<div class="web-info-card"><p>🌐 Pesquisando na internet sobre "<strong>${term}</strong>"...</p></div>`;
+
+      const cards = [];
+
+      // 1. Busca na base aberta de alimentos (Open Food Facts)
+      try {
+        const offUrl = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(term)}&search_simple=1&action=process&json=1&page_size=3&fields=product_name,brands,generic_name,categories`;
+        const res = await withTimeout(fetch(offUrl), 6000);
+        const data = await res.json();
+        if (data.products && data.products.length > 0) {
+          data.products.forEach(p => {
+            if (p.product_name) {
+              const desc = p.generic_name || p.categories || "Produto alimentício catalogado.";
+              cards.push({
+                title: `${p.product_name}${p.brands ? ' (' + p.brands + ')' : ''}`,
+                desc: desc.substring(0, 140),
+                tag: "Base Alimentícia Aberta"
+              });
+            }
+          });
+        }
+      } catch (e) {}
+
+      // 2. Busca definição na Wikipédia PT-BR (útil para pratos, ingredientes e marcas)
+      try {
+        const wikiUrl = `https://pt.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(term)}&utf8=&format=json&origin=*&srlimit=2`;
+        const wRes = await withTimeout(fetch(wikiUrl), 5000);
+        const wData = await wRes.json();
+        if (wData.query && wData.query.search && wData.query.search.length > 0) {
+          wData.query.search.forEach(item => {
+            const cleanSnippet = item.snippet.replace(/<[^>]*>?/gm, '');
+            cards.push({
+              title: item.title,
+              desc: cleanSnippet + "...",
+              tag: "Wikipédia (O que é)"
+            });
+          });
+        }
+      } catch (e) {}
+
+      listEl.innerHTML = '';
+      if (cards.length === 0) {
+        listEl.innerHTML = `<div class="web-info-card"><p>Nenhum resumo direto encontrado para "<strong>${term}</strong>". Você pode clicar no botão azul abaixo para ver no Google ou seguir direto para o cálculo de calorias.</p></div>`;
+        return;
+      }
+
+      cards.slice(0, 4).forEach(c => {
+        const div = document.createElement('div');
+        div.className = 'web-info-card';
+        div.innerHTML = `
+          <strong>${c.title}</strong>
+          <p>${c.desc}</p>
+          <span class="web-info-tag">${c.tag}</span>
+        `;
+        listEl.appendChild(div);
       });
     }
 
@@ -433,7 +518,7 @@
       return null;
     }
 
-    function searchAboutItem() {
+    function openGoogleTab() {
       const term = document.getElementById('identified-name').value.trim();
       if (!term) {
         alert("Digite o nome do item identificado primeiro.");
@@ -475,8 +560,8 @@
       localMatches.forEach(item => renderResultItem(item, "Base Local / TACO"));
 
       try {
-        const url = `https://br.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page_size=8`;
-        const response = await fetch(url);
+        const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page_size=8&fields=product_name,brands,nutriments`;
+        const response = await withTimeout(fetch(url), 7000);
         const data = await response.json();
 
         if (data.products && data.products.length > 0) {
@@ -490,4 +575,127 @@
                 name: prod.product_name + brand,
                 kcal: Math.round(kcal),
                 prot: parseFloat((nutr.proteins_100g || 0).toFixed(1)),
-                carb: parseFloat((nutr.carbohydrates_100
+                carb: parseFloat((nutr.carbohydrates_100g || 0).toFixed(1)),
+                fat: parseFloat((nutr.fat_100g || 0).toFixed(1))
+              }, "Open Food Facts");
+            }
+          });
+        }
+      } catch (err) {} finally {
+        loader.style.display = 'none';
+        if (resultsList.innerHTML === '') {
+          resultsList.innerHTML = '<div style="font-size:0.85rem; color:var(--muted); text-align:center; padding:10px;">Nenhum resultado exato. Tente simplificar o termo (ex: "chocolate em po").</div>';
+        }
+      }
+    }
+
+    function renderResultItem(food, source) {
+      const resultsList = document.getElementById('results-list');
+      const div = document.createElement('div');
+      div.className = 'result-item';
+      div.innerHTML = `
+        <div class="result-info">
+          <h4>${food.name}</h4>
+          <span>${food.kcal} kcal | P: ${food.prot}g | C: ${food.carb}g | G: ${food.fat}g (100g) • <em>${source}</em></span>
+        </div>
+        <span style="color: var(--primary); font-weight: bold;">+</span>
+      `;
+      div.onclick = () => selectFood(food);
+      resultsList.appendChild(div);
+    }
+
+    function selectFood(food) {
+      selectedFood = food;
+      document.getElementById('selected-food-name').textContent = `${food.name} (${food.kcal} kcal / 100g)`;
+      document.getElementById('portion-modal').style.display = 'block';
+      document.getElementById('portion-grams').focus();
+    }
+
+    function setGrams(val) {
+      document.getElementById('portion-grams').value = val;
+    }
+
+    function addMeal() {
+      if (!selectedFood) return;
+      const grams = parseFloat(document.getElementById('portion-grams').value) || 100;
+      const factor = grams / 100;
+
+      const meal = {
+        id: Date.now(),
+        date: new Date().toLocaleDateString('pt-BR'),
+        time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+        name: `${selectedFood.name} (${grams}g)`,
+        kcal: Math.round(selectedFood.kcal * factor),
+        prot: parseFloat((selectedFood.prot * factor).toFixed(1)),
+        carb: parseFloat((selectedFood.carb * factor).toFixed(1)),
+        fat: parseFloat((selectedFood.fat * factor).toFixed(1)),
+        photo: currentPhotoBase64 || null
+      };
+
+      const meals = JSON.parse(localStorage.getItem('nutrisnap_meals') || '[]');
+      meals.unshift(meal);
+      localStorage.setItem('nutrisnap_meals', JSON.stringify(meals));
+
+      document.getElementById('portion-modal').style.display = 'none';
+      document.getElementById('results-list').innerHTML = '';
+      document.getElementById('food-query').value = '';
+      selectedFood = null;
+      renderHistory();
+    }
+
+    function deleteMeal(id) {
+      let meals = JSON.parse(localStorage.getItem('nutrisnap_meals') || '[]');
+      meals = meals.filter(m => m.id !== id);
+      localStorage.setItem('nutrisnap_meals', JSON.stringify(meals));
+      renderHistory();
+    }
+
+    function clearToday() {
+      const today = new Date().toLocaleDateString('pt-BR');
+      let meals = JSON.parse(localStorage.getItem('nutrisnap_meals') || '[]');
+      meals = meals.filter(m => m.date !== today);
+      localStorage.setItem('nutrisnap_meals', JSON.stringify(meals));
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const today = new Date().toLocaleDateString('pt-BR');
+      const meals = JSON.parse(localStorage.getItem('nutrisnap_meals') || '[]').filter(m => m.date === today);
+      
+      let totalKcal = 0, totalProt = 0, totalCarb = 0, totalFat = 0;
+      const list = document.getElementById('history-list');
+      list.innerHTML = '';
+
+      meals.forEach(m => {
+        totalKcal += m.kcal;
+        totalProt += m.prot;
+        totalCarb += m.carb;
+        totalFat += m.fat;
+
+        const card = document.createElement('div');
+        card.className = 'meal-card';
+        card.innerHTML = `
+          ${m.photo ? `<img src="${m.photo}" class="meal-thumb">` : `<div class="meal-thumb" style="display:flex;align-items:center;justify-content:center;font-size:1.5rem;">🍽️</div>`}
+          <div class="meal-details">
+            <h3>${m.name}</h3>
+            <div class="meal-macros">${m.time} • <strong>${m.kcal} kcal</strong> (P: ${m.prot}g | C: ${m.carb}g | G: ${m.fat}g)</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-danger" onclick="deleteMeal(${m.id})">✕</button>
+        `;
+        list.appendChild(card);
+      });
+
+      document.getElementById('total-kcal').textContent = Math.round(totalKcal);
+      document.getElementById('total-prot').textContent = `${totalProt.toFixed(1)}g`;
+      document.getElementById('total-carb').textContent = `${totalCarb.toFixed(1)}g`;
+      document.getElementById('total-fat').textContent = `${totalFat.toFixed(1)}g`;
+    }
+
+    renderHistory();
+  </script>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+</body>
+</html>
