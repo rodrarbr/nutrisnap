@@ -38,14 +38,44 @@
     
     .capture-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
-    .btn { background: var(--primary); color: #000; font-weight: 600; border: none; padding: 12px 14px; border-radius: 10px; cursor: pointer; width: 100%; font-size: 0.9rem; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-align: center; user-select: none; }
-    .btn:active { transform: scale(0.98); }
+    /* Container com input nativo transparente sobreposto para garantir abertura no Android */
+    .file-btn-wrap {
+      position: relative;
+      overflow: hidden;
+      background: var(--primary);
+      color: #000;
+      font-weight: 600;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-align: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    .file-btn-wrap.secondary {
+      background: #334155;
+      color: var(--text);
+    }
+    .file-btn-wrap input[type="file"] {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+      font-size: 100px;
+    }
+
+    .btn { background: var(--primary); color: #000; font-weight: 600; border: none; padding: 12px 14px; border-radius: 10px; cursor: pointer; width: 100%; font-size: 0.9rem; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+    .btn:active, .file-btn-wrap:active { transform: scale(0.98); }
     .btn-blue { background: var(--accent); color: #fff; }
     .btn-secondary { background: #334155; color: var(--text); }
     .btn-sm { padding: 8px 12px; font-size: 0.82rem; width: auto; }
     .btn-danger { background: var(--danger); color: white; }
-
-    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
     .status-box { font-size: 0.84rem; color: var(--primary); margin-top: 12px; text-align: center; display: none; }
 
@@ -84,7 +114,7 @@
 
   <header>
     <h1>NutriSnap Open</h1>
-    <span class="badge">Câmera + Galeria + Calorias</span>
+    <span class="badge">v2.1 • Câmera + Galeria</span>
   </header>
 
   <div class="summary-card">
@@ -106,21 +136,21 @@
     </div>
   </div>
 
-  <!-- ETAPA 1: IDENTIFICAR O QUE É O PRODUTO OU PRATO -->
+  <!-- ETAPA 1 -->
   <div class="step-card">
     <div class="step-title"><span class="step-num">1</span> Identificar Produto ou Prato</div>
     
     <img id="preview" alt="Prévia da foto">
     
     <div class="capture-actions">
-      <label class="btn" for="camera-input">
-        📷 Tirar Foto
-        <input type="file" id="camera-input" class="visually-hidden" accept="image/*" capture="environment">
-      </label>
-      <label class="btn btn-secondary" for="upload-input">
-        🖼️ Upload da Galeria
-        <input type="file" id="upload-input" class="visually-hidden" accept="image/*">
-      </label>
+      <div class="file-btn-wrap">
+        <span>📷 Tirar Foto</span>
+        <input type="file" id="camera-input" accept="image/*" capture="environment" onchange="handleImageFile(this)">
+      </div>
+      <div class="file-btn-wrap secondary">
+        <span>🖼️ Upload da Galeria</span>
+        <input type="file" id="upload-input" accept="image/*" onchange="handleImageFile(this)">
+      </div>
     </div>
 
     <div class="status-box" id="ai-status">Analisando imagem...</div>
@@ -146,7 +176,7 @@
     </div>
   </div>
 
-  <!-- ETAPA 2: CÁLCULO DE CALORIAS -->
+  <!-- ETAPA 2 -->
   <div class="step-card" id="calorie-step">
     <div class="step-title"><span class="step-num">2</span> Cálculo Aproximado de Calorias</div>
     
@@ -188,11 +218,6 @@
     <button type="button" class="btn btn-sm btn-danger" onclick="clearToday()">Limpar Dia</button>
   </div>
   <div class="history-list" id="history-list"></div>
-
-  <!-- Bibliotecas carregadas no rodapé para nunca travar a exibição dos botões -->
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
   <script>
     const LOCAL_DB = [
@@ -238,201 +263,9 @@
     let selectedFood = null;
     let visionModel = null;
 
-    async function loadVisionModel() {
-      try {
-        if (window.mobilenet) {
-          visionModel = await mobilenet.load({ version: 2, alpha: 0.5 });
-        }
-      } catch (e) {}
-    }
-    loadVisionModel();
-
-    function handleImageFile(file) {
+    function handleImageFile(inputEl) {
+      const file = inputEl.files && inputEl.files[0];
       if (!file) return;
 
-      const reader = new FileReader();
-      reader.onload = function(event) {
-        const img = new Image();
-        img.onload = async function() {
-          const canvas = document.createElement('canvas');
-          const MAX_WIDTH = 650;
-          const scale = MAX_WIDTH / img.width;
-          canvas.width = MAX_WIDTH;
-          canvas.height = img.height * scale;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          
-          currentPhotoBase64 = canvas.toDataURL('image/jpeg', 0.85);
-          const preview = document.getElementById('preview');
-          preview.src = currentPhotoBase64;
-          preview.style.display = 'block';
-
-          document.getElementById('calorie-step').style.display = 'none';
-          document.getElementById('discovery-box').style.display = 'none';
-
-          await identifyImageFirst(img);
-        };
-        img.src = event.target.result;
-      };
-      reader.readAsDataURL(file);
-    }
-
-    document.getElementById('camera-input').addEventListener('change', function(e) {
-      handleImageFile(e.target.files[0]);
-      e.target.value = "";
-    });
-
-    document.getElementById('upload-input').addEventListener('change', function(e) {
-      handleImageFile(e.target.files[0]);
-      e.target.value = "";
-    });
-
-    async function identifyImageFirst(imgElement) {
       const statusEl = document.getElementById('ai-status');
-      statusEl.style.display = 'block';
-      statusEl.textContent = "🔍 1/3 Verificando código de barras...";
-
-      if ('BarcodeDetector' in window) {
-        try {
-          const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
-          const barcodes = await detector.detect(imgElement);
-          if (barcodes.length > 0) {
-            const code = barcodes[0].rawValue;
-            statusEl.textContent = `✅ Código de barras ${code} encontrado! Buscando ficha do produto...`;
-            await lookupBarcodeInfo(code);
-            return;
-          }
-        } catch (err) {}
-      }
-
-      statusEl.textContent = "🔤 2/3 Lendo textos da embalagem / rótulo...";
-      let ocrTerms = [];
-      try {
-        if (window.Tesseract) {
-          const ocrResult = await Tesseract.recognize(imgElement, 'por');
-          const rawText = ocrResult.data.text || "";
-          const stopWords = ['alto', 'acucar', 'adicionado', 'peso', 'liq', 'cont', 'neto', 'sugestao', 'consumo', 'para', 'com', 'sem', 'cacau'];
-          
-          const words = rawText
-            .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-            .replace(/[^a-zA-Z\s]/g, ' ')
-            .split(/\s+/)
-            .map(w => w.toLowerCase())
-            .filter(w => w.length >= 4 && !stopWords.includes(w));
-
-          ocrTerms = [...new Set(words)].slice(0, 5);
-        }
-      } catch (e) {}
-
-      statusEl.textContent = "🧠 3/3 Analisando formato visual...";
-      let visualTerms = [];
-      try {
-        if (!visionModel && window.mobilenet) {
-          visionModel = await mobilenet.load({ version: 2, alpha: 0.5 });
-        }
-        if (visionModel) {
-          const predictions = await visionModel.classify(imgElement, 4);
-          predictions.forEach(p => {
-            const raw = p.className.split(',')[0].toLowerCase().trim();
-            const isBlocked = NON_FOOD_BLOCKLIST.some(bad => raw.includes(bad));
-            if (!isBlocked) {
-              const translated = translateLabel(raw);
-              if (translated) visualTerms.push(translated);
-            }
-          });
-        }
-      } catch (e) {}
-
-      statusEl.style.display = 'none';
-      showDiscoveryCard(ocrTerms, visualTerms);
-    }
-
-    async function lookupBarcodeInfo(barcode) {
-      const statusEl = document.getElementById('ai-status');
-      try {
-        const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${barcode}.json`);
-        const data = await res.json();
-        statusEl.style.display = 'none';
-
-        if (data.status === 1 && data.product) {
-          const prod = data.product;
-          const fullName = `${prod.product_name \vert{}\vert{} 'Produto'}${prod.brands ? '- ' + prod.brands : ''}`.trim();
-          const info = prod.generic_name || prod.categories || "Produto industrializado localizado via código de barras.";
-          
-          document.getElementById('discovery-box').style.display = 'block';
-          document.getElementById('discovery-title').textContent = `✅ Produto Identificado (Código ${barcode})`;
-          document.getElementById('discovery-info').textContent = info;
-          document.getElementById('identified-name').value = fullName;
-          document.getElementById('detected-chips').innerHTML = '';
-          return;
-        }
-      } catch (e) {}
-      
-      statusEl.style.display = 'none';
-      showDiscoveryCard([], []);
-    }
-
-    function showDiscoveryCard(ocrTerms, visualTerms) {
-      const box = document.getElementById('discovery-box');
-      const chipsEl = document.getElementById('detected-chips');
-      const nameInput = document.getElementById('identified-name');
-      const infoEl = document.getElementById('discovery-info');
-
-      box.style.display = 'block';
-      chipsEl.innerHTML = '';
-
-      const allSuggestions = [...new Set([...ocrTerms, ...visualTerms])];
-
-      if (ocrTerms.length > 0) {
-        const bestGuess = ocrTerms.slice(0, 3).join(' ');
-        nameInput.value = bestGuess;
-        infoEl.textContent = "Texto lido na imagem! Pesquise sobre esse produto na web ou confirme para calcular as calorias:";
-      } else if (visualTerms.length > 0) {
-        nameInput.value = visualTerms[0];
-        infoEl.textContent = "Alimento identificado visualmente. Confira se o nome está correto antes de calcular:";
-      } else {
-        nameInput.value = "";
-        infoEl.textContent = "Não foi possível ler o rótulo com nitidez. Digite o que é o produto ou prato abaixo:";
-      }
-
-      allSuggestions.forEach(term => {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'chip';
-        chip.textContent = `+ ${term}`; chip.onclick = () => { nameInput.value = nameInput.value ? `${nameInput.value} ${term}` : term; }; chipsEl.appendChild(chip); }); }  function translateLabel(englishLabel) { for (const [key, val] of Object.entries(TRANSLATIONS)) { if (englishLabel.includes(key)) return val; } return null; }  function searchAboutItem() { const term = document.getElementById('identified-name').value.trim(); if (!term) { alert("Digite o nome do item identificado primeiro."); return; } window.open(`https://www.google.com/search?q=${encodeURIComponent(term + " o que é ingredientes tabela nutricional")}`, '_blank');
-    }
-
-    function proceedToCalories() {
-      const term = document.getElementById('identified-name').value.trim();
-      if (!term) {
-        alert("Informe o nome do produto ou prato antes de calcular as calorias.");
-        return;
-      }
-      document.getElementById('calorie-step').style.display = 'block';
-      document.getElementById('food-query').value = term;
-      document.getElementById('calorie-step').scrollIntoView({ behavior: 'smooth' });
-      searchFood();
-    }
-
-    function openManualCalorieStep() {
-      document.getElementById('calorie-step').style.display = 'block';
-      document.getElementById('food-query').focus();
-    }
-
-    async function searchFood() {
-      const query = document.getElementById('food-query').value.trim().toLowerCase();
-      if (!query) return;
-
-      const resultsList = document.getElementById('results-list');
-      const loader = document.getElementById('loader');
-      resultsList.innerHTML = '';
-      loader.style.display = 'block';
-
-      const queryWords = query.split(/\s+/).filter(w => w.length >= 3);
-      const localMatches = LOCAL_DB.filter(item => 
-        queryWords.some(qw => item.name.toLowerCase().includes(qw))
-      );
-      localMatches.forEach(item => renderResultItem(item, "Base Local / TACO"));
-
-      try {
-        const url = `
+      statusEl.style.display =
