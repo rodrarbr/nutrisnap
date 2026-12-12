@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="theme-color" content="#10b981">
   <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="./manifest.json">
   <title>NutriSnap Open - Contador de Calorias</title>
+  <!-- TensorFlow.js e MobileNet (Visão Computacional 100% local e open-source) -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
   <style>
     :root {
       --bg: #0f172a;
@@ -38,6 +42,8 @@
     .btn-sm { padding: 6px 10px; font-size: 0.8rem; width: auto; }
     .btn-danger { background: var(--danger); color: white; }
 
+    .ai-status { font-size: 0.82rem; color: var(--primary); margin-top: 10px; display: none; }
+
     .search-section { background: var(--card); padding: 16px; border-radius: 16px; border: 1px solid var(--border); margin-bottom: 20px; }
     .input-group { display: flex; gap: 8px; margin-bottom: 12px; }
     input, select { background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; width: 100%; }
@@ -66,7 +72,7 @@
 
   <header>
     <h1>NutriSnap Open</h1>
-    <span class="badge">100% Local & Open Source</span>
+    <span class="badge">Visão IA Local + Código de Barras</span>
   </header>
 
   <!-- Resumo Diário -->
@@ -91,20 +97,21 @@
 
   <!-- Captura de Foto -->
   <div class="camera-box">
-    <img id="preview" alt="Prévia da refeição">
+    <img id="preview" alt="Prévia da refeição" crossorigin="anonymous">
     <input type="file" id="camera-input" accept="image/*" capture="environment" style="display: none;">
     <button class="btn" onclick="document.getElementById('camera-input').click()">
-      📷 Tirar Foto da Refeição
+      📷 Fotografar Alimento ou Código de Barras
     </button>
+    <div class="ai-status" id="ai-status">Analisando imagem localmente...</div>
     <button class="btn btn-secondary" id="web-search-btn" style="display: none;" onclick="searchWebForDish()">
-      🔍 Pesquisar Prato na Internet
+      🔍 Buscar Termo Identificado no Google
     </button>
   </div>
 
-  <!-- Busca Nutricional (Base Local + Open Food Facts API) -->
+  <!-- Busca Nutricional -->
   <div class="search-section">
     <div class="input-group">
-      <input type="text" id="food-query" placeholder="Ex: arroz branco, peito de frango, ovo..." onkeyup="if(event.key==='Enter') searchFood()">
+      <input type="text" id="food-query" placeholder="Nome do produto ou alimento..." onkeyup="if(event.key==='Enter') searchFood()">
       <button class="btn btn-sm" onclick="searchFood()">Buscar</button>
     </div>
     
@@ -116,7 +123,7 @@
       <strong id="selected-food-name" style="font-size: 0.9rem; color: var(--primary);"></strong>
       <div class="portion-row">
         <input type="number" id="portion-grams" value="100" min="1" max="2000">
-        <span style="font-size: 0.85rem;">gramas</span>
+        <span style="font-size: 0.85rem;">gramas / ml</span>
         <button class="btn btn-sm" onclick="addMeal()">Adicionar</button>
       </div>
     </div>
@@ -130,7 +137,6 @@
   <div class="history-list" id="history-list"></div>
 
   <script>
-    // Base local rápida (Valores por 100g baseados na Tabela TACO) para resposta instantânea offline
     const LOCAL_DB = [
       { name: "Arroz branco cozido", kcal: 128, prot: 2.5, carb: 28.1, fat: 0.2 },
       { name: "Feijão carioca cozido", kcal: 76, prot: 4.8, carb: 13.6, fat: 0.5 },
@@ -144,10 +150,46 @@
       { name: "Aveia em flocos", kcal: 394, prot: 13.9, carb: 66.6, fat: 8.5 }
     ];
 
+    // Dicionário simples para traduzir as classes mais comuns do MobileNet (inglês -> português)
+    const TRANSLATIONS = {
+      "banana": "banana",
+      "orange": "laranja",
+      "apple": "maçã",
+      "pizza": "pizza",
+      "cheeseburger": "hambúrguer",
+      "hotdog": "cachorro quente",
+      "french loaf": "pão francês",
+      "bagel": "rosquinha",
+      "chocolate sauce": "achocolatado chocolate",
+      "ice cream": "sorvete",
+      "coffee mug": "café",
+      "cup": "achocolatado leite",
+      "carton": "achocolatado caixa",
+      "packet": "biscoito pacote",
+      "cookie": "biscoito",
+      "biscuit": "biscoito",
+      "pretzel": "biscoito",
+      "plate": "prato feito refeição",
+      "meat loaf": "carne",
+      "mashed potato": "purê de batata",
+      "broccoli": "brócolis",
+      "egg": "ovo"
+    };
+
     let currentPhotoBase64 = "";
     let selectedFood = null;
+    let visionModel = null;
 
-    // Captura e redimensiona a foto localmente (economiza memória no navegador)
+    // Carrega o modelo leve MobileNet em segundo plano ao abrir o app
+    async function loadVisionModel() {
+      try {
+        visionModel = await mobilenet.load({ version: 2, alpha: 0.5 });
+      } catch (e) {
+        console.warn("Modelo visual offline indisponível:", e);
+      }
+    }
+    loadVisionModel();
+
     document.getElementById('camera-input').addEventListener('change', function(e) {
       const file = e.target.files[0];
       if (!file) return;
@@ -155,33 +197,127 @@
       const reader = new FileReader();
       reader.onload = function(event) {
         const img = new Image();
-        img.onload = function() {
+        img.onload = async function() {
+          // Redimensiona para thumbnail
           const canvas = document.createElement('canvas');
-          const MAX_WIDTH = 400;
+          const MAX_WIDTH = 500;
           const scale = MAX_WIDTH / img.width;
           canvas.width = MAX_WIDTH;
           canvas.height = img.height * scale;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           
-          currentPhotoBase64 = canvas.toDataURL('image/jpeg', 0.7);
+          currentPhotoBase64 = canvas.toDataURL('image/jpeg', 0.8);
           const preview = document.getElementById('preview');
           preview.src = currentPhotoBase64;
           preview.style.display = 'block';
           document.getElementById('web-search-btn').style.display = 'inline-flex';
+
+          // Inicia análise automática da imagem capturada
+          await analyzeCapturedImage(img);
         };
         img.src = event.target.result;
       };
       reader.readAsDataURL(file);
     });
 
-    // Abre busca na web caso o usuário queira ajuda para identificar um prato desconhecido
+    async function analyzeCapturedImage(imgElement) {
+      const statusEl = document.getElementById('ai-status');
+      const queryInput = document.getElementById('food-query');
+      statusEl.style.display = 'block';
+      statusEl.textContent = "🔍 Verificando código de barras na foto...";
+
+      // 1. Tenta ler Código de Barras nativamente no Chrome Android (BarcodeDetector API)
+      if ('BarcodeDetector' in window) {
+        try {
+          const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+          const barcodes = await detector.detect(imgElement);
+          if (barcodes.length > 0) {
+            const code = barcodes[0].rawValue;
+            statusEl.textContent = `✅ Código de barras detectado: ${code}. Buscando produto exato...`;
+            await searchByBarcode(code);
+            return;
+          }
+        } catch (err) {
+          console.warn("Erro na leitura de código de barras:", err);
+        }
+      }
+
+      // 2. Se não houver código de barras, usa IA visual local (MobileNet) para identificar o objeto
+      statusEl.textContent = "🧠 Identificando item pela imagem (IA local)...";
+      if (!visionModel) {
+        visionModel = await mobilenet.load({ version: 2, alpha: 0.5 });
+      }
+
+      try {
+        const predictions = await visionModel.classify(imgElement);
+        if (predictions && predictions.length > 0) {
+          // Pega o termo principal retornado pela rede neural
+          const rawLabel = predictions[0].className.split(',')[0].toLowerCase().trim();
+          const translated = translateLabel(rawLabel);
+          
+          statusEl.textContent = `✨ Identificado na foto: "${translated}" (${Math.round(predictions[0].probability * 100)}% confiança)`;
+          queryInput.value = translated;
+          searchFood(); // Dispara a busca nutricional automaticamente com o item identificado
+        } else {
+          statusEl.textContent = "Não foi possível identificar automaticamente. Digite o nome abaixo.";
+        }
+      } catch (err) {
+        statusEl.textContent = "Digite o nome do alimento abaixo para buscar.";
+      }
+    }
+
+    function translateLabel(englishLabel) {
+      for (const [key, val] of Object.entries(TRANSLATIONS)) {
+        if (englishLabel.includes(key)) return val;
+      }
+      return englishLabel;
+    }
+
+    // Busca exata por código de barras na base aberta Open Food Facts
+    async function searchByBarcode(barcode) {
+      const resultsList = document.getElementById('results-list');
+      const loader = document.getElementById('loader');
+      resultsList.innerHTML = '';
+      loader.style.display = 'block';
+
+      try {
+        const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${barcode}.json`);
+        const data = await res.json();
+
+        if (data.status === 1 && data.product) {
+          const prod = data.product;
+          const nutr = prod.nutriments || {};
+          const kcal = nutr['energy-kcal_100g'] || (nutr['energy_100g'] ? Math.round(nutr['energy_100g'] / 4.184) : 0);
+          const name = `${prod.product_name || 'Produto'} ${prod.brands ? '(' + prod.brands + ')' : ''}`;
+          
+          document.getElementById('food-query').value = name;
+          renderResultItem({
+            name: name,
+            kcal: Math.round(kcal),
+            prot: parseFloat((nutr.proteins_100g || 0).toFixed(1)),
+            carb: parseFloat((nutr.carbohydrates_100g || 0).toFixed(1)),
+            fat: parseFloat((nutr.fat_100g || 0).toFixed(1))
+          }, `Código ${barcode} (Exato)`);
+        } else {
+          document.getElementById('ai-status').textContent = `Código ${barcode} não cadastrado. Digite o nome do produto.`;
+        }
+      } catch (e) {
+        document.getElementById('ai-status').textContent = "Falha de rede ao consultar código de barras.";
+      } finally {
+        loader.style.display = 'none';
+      }
+    }
+
     function searchWebForDish() {
-      const query = document.getElementById('food-query').value || "calorias prato refeicao";
+      const query = document.getElementById('food-query').value.trim();
+      if (!query) {
+        alert("Digite ou aguarde a identificação do alimento no campo de busca antes de pesquisar no Google.");
+        return;
+      }
       window.open(`https://www.google.com/search?q=${encodeURIComponent(query + " tabela nutricional calorias")}`, '_blank');
     }
 
-    // Pesquisa híbrida: Local (TACO) + Internet (Open Food Facts API gratuita sem chave)
     async function searchFood() {
       const query = document.getElementById('food-query').value.trim().toLowerCase();
       if (!query) return;
@@ -191,11 +327,9 @@
       resultsList.innerHTML = '';
       loader.style.display = 'block';
 
-      // 1. Filtra base local primeiro
       const localMatches = LOCAL_DB.filter(item => item.name.toLowerCase().includes(query));
       localMatches.forEach(item => renderResultItem(item, "Tabela TACO (Local)"));
 
-      // 2. Pesquisa na internet via API pública do Open Food Facts
       try {
         const url = `https://br.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page_size=8`;
         const response = await fetch(url);
@@ -207,8 +341,9 @@
             const kcal = nutr['energy-kcal_100g'] || (nutr['energy_100g'] ? Math.round(nutr['energy_100g'] / 4.184) : null);
             
             if (kcal && prod.product_name) {
+              const brand = prod.brands ? ` - ${prod.brands}` : '';
               renderResultItem({
-                name: prod.product_name,
+                name: prod.product_name + brand,
                 kcal: Math.round(kcal),
                 prot: parseFloat((nutr.proteins_100g || 0).toFixed(1)),
                 carb: parseFloat((nutr.carbohydrates_100g || 0).toFixed(1)),
@@ -218,11 +353,11 @@
           });
         }
       } catch (err) {
-        console.warn("Busca online indisponível, exibindo apenas resultados locais.", err);
+        console.warn("Busca online indisponível.", err);
       } finally {
         loader.style.display = 'none';
         if (resultsList.innerHTML === '') {
-          resultsList.innerHTML = '<div style="font-size:0.85rem; color:var(--muted); text-align:center; padding:10px;">Nenhum resultado encontrado. Tente termos mais simples.</div>';
+          resultsList.innerHTML = '<div style="font-size:0.85rem; color:var(--muted); text-align:center; padding:10px;">Nenhum resultado encontrado. Tente editar o termo no campo acima.</div>';
         }
       }
     }
@@ -234,7 +369,7 @@
       div.innerHTML = `
         <div class="result-info">
           <h4>${food.name}</h4>
-          <span>${food.kcal} kcal | P: ${food.prot}g | C: ${food.carb}g | G: ${food.fat}g (por 100g) • <em>${source}</em></span>
+          <span>${food.kcal} kcal | P: ${food.prot}g | C: ${food.carb}g | G: ${food.fat}g (100g) • <em>${source}</em></span>
         </div>
         <span style="color: var(--primary); font-weight: bold;">+</span>
       `;
@@ -270,10 +405,10 @@
       meals.unshift(meal);
       localStorage.setItem('nutrisnap_meals', JSON.stringify(meals));
 
-      // Reset UI
       document.getElementById('portion-modal').style.display = 'none';
       document.getElementById('results-list').innerHTML = '';
       document.getElementById('food-query').value = '';
+      document.getElementById('ai-status').style.display = 'none';
       selectedFood = null;
       renderHistory();
     }
@@ -326,7 +461,6 @@
       document.getElementById('total-fat').textContent = `${totalFat.toFixed(1)}g`;
     }
 
-    // Inicializa
     renderHistory();
   </script>
 </body>
