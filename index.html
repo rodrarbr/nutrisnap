@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#10b981">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>NutriSnap Open - Contador de Calorias</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #10b981;
+      --primary-dark: #059669;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 16px; max-width: 600px; margin: 0 auto; padding-bottom: 80px; }
+    
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+    h1 { font-size: 1.25rem; color: var(--primary); }
+    .badge { font-size: 0.75rem; background: var(--card); padding: 4px 8px; border-radius: 12px; border: 1px solid var(--border); color: var(--muted); }
+
+    .summary-card { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 20px; border: 1px solid var(--border); display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; gap: 8px; }
+    .stat-val { font-size: 1.2rem; font-weight: bold; color: var(--primary); }
+    .stat-label { font-size: 0.75rem; color: var(--muted); margin-top: 4px; }
+
+    .camera-box { background: var(--card); border: 2px dashed var(--border); border-radius: 16px; padding: 20px; text-align: center; margin-bottom: 16px; position: relative; }
+    #preview { max-width: 100%; max-height: 250px; border-radius: 12px; display: none; margin: 0 auto 12px; object-fit: cover; }
+    
+    .btn { background: var(--primary); color: #000; font-weight: 600; border: none; padding: 12px 16px; border-radius: 10px; cursor: pointer; width: 100%; font-size: 0.95rem; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: 0.2s; }
+    .btn:active { transform: scale(0.98); }
+    .btn-secondary { background: #334155; color: var(--text); margin-top: 8px; }
+    .btn-sm { padding: 6px 10px; font-size: 0.8rem; width: auto; }
+    .btn-danger { background: var(--danger); color: white; }
+
+    .search-section { background: var(--card); padding: 16px; border-radius: 16px; border: 1px solid var(--border); margin-bottom: 20px; }
+    .input-group { display: flex; gap: 8px; margin-bottom: 12px; }
+    input, select { background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; width: 100%; }
+    input:focus { outline: none; border-color: var(--primary); }
+
+    .results-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .result-item { background: var(--bg); padding: 10px; border-radius: 8px; border: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+    .result-item:hover { border-color: var(--primary); }
+    .result-info h4 { font-size: 0.9rem; margin-bottom: 2px; }
+    .result-info span { font-size: 0.75rem; color: var(--muted); }
+
+    .portion-modal { display: none; background: var(--bg); padding: 12px; border-radius: 10px; border: 1px solid var(--primary); margin-top: 12px; }
+    .portion-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+
+    .history-list { display: flex; flex-direction: column; gap: 12px; }
+    .meal-card { background: var(--card); border-radius: 12px; padding: 12px; border: 1px solid var(--border); display: flex; gap: 12px; align-items: center; }
+    .meal-thumb { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; background: var(--bg); flex-shrink: 0; }
+    .meal-details { flex: 1; }
+    .meal-details h3 { font-size: 0.95rem; margin-bottom: 4px; }
+    .meal-macros { font-size: 0.8rem; color: var(--muted); }
+    
+    .loader { display: none; text-align: center; padding: 10px; color: var(--primary); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>NutriSnap Open</h1>
+    <span class="badge">100% Local & Open Source</span>
+  </header>
+
+  <!-- Resumo Diário -->
+  <div class="summary-card">
+    <div>
+      <div class="stat-val" id="total-kcal">0</div>
+      <div class="stat-label">Kcal Hoje</div>
+    </div>
+    <div>
+      <div class="stat-val" id="total-prot">0g</div>
+      <div class="stat-label">Proteínas</div>
+    </div>
+    <div>
+      <div class="stat-val" id="total-carb">0g</div>
+      <div class="stat-label">Carbos</div>
+    </div>
+    <div>
+      <div class="stat-val" id="total-fat">0g</div>
+      <div class="stat-label">Gorduras</div>
+    </div>
+  </div>
+
+  <!-- Captura de Foto -->
+  <div class="camera-box">
+    <img id="preview" alt="Prévia da refeição">
+    <input type="file" id="camera-input" accept="image/*" capture="environment" style="display: none;">
+    <button class="btn" onclick="document.getElementById('camera-input').click()">
+      📷 Tirar Foto da Refeição
+    </button>
+    <button class="btn btn-secondary" id="web-search-btn" style="display: none;" onclick="searchWebForDish()">
+      🔍 Pesquisar Prato na Internet
+    </button>
+  </div>
+
+  <!-- Busca Nutricional (Base Local + Open Food Facts API) -->
+  <div class="search-section">
+    <div class="input-group">
+      <input type="text" id="food-query" placeholder="Ex: arroz branco, peito de frango, ovo..." onkeyup="if(event.key==='Enter') searchFood()">
+      <button class="btn btn-sm" onclick="searchFood()">Buscar</button>
+    </div>
+    
+    <div class="loader" id="loader">Pesquisando na base aberta (Open Food Facts)...</div>
+    <div class="results-list" id="results-list"></div>
+
+    <!-- Seleção de Porção -->
+    <div class="portion-modal" id="portion-modal">
+      <strong id="selected-food-name" style="font-size: 0.9rem; color: var(--primary);"></strong>
+      <div class="portion-row">
+        <input type="number" id="portion-grams" value="100" min="1" max="2000">
+        <span style="font-size: 0.85rem;">gramas</span>
+        <button class="btn btn-sm" onclick="addMeal()">Adicionar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Histórico do Dia -->
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+    <h2 style="font-size: 1rem;">Refeições de Hoje</h2>
+    <button class="btn btn-sm btn-danger" onclick="clearToday()">Limpar Dia</button>
+  </div>
+  <div class="history-list" id="history-list"></div>
+
+  <script>
+    // Base local rápida (Valores por 100g baseados na Tabela TACO) para resposta instantânea offline
+    const LOCAL_DB = [
+      { name: "Arroz branco cozido", kcal: 128, prot: 2.5, carb: 28.1, fat: 0.2 },
+      { name: "Feijão carioca cozido", kcal: 76, prot: 4.8, carb: 13.6, fat: 0.5 },
+      { name: "Peito de frango grelhado", kcal: 159, prot: 32.0, carb: 0.0, fat: 2.5 },
+      { name: "Ovo de galinha mexido / cozido", kcal: 146, prot: 13.3, carb: 0.6, fat: 9.5 },
+      { name: "Pão francês", kcal: 300, prot: 8.0, carb: 58.6, fat: 3.1 },
+      { name: "Pão caseiro de trigo", kcal: 285, prot: 7.8, carb: 54.0, fat: 3.8 },
+      { name: "Carne bovina (patinho grelhado)", kcal: 219, prot: 35.9, carb: 0.0, fat: 7.3 },
+      { name: "Banana prata", kcal: 98, prot: 1.3, carb: 26.0, fat: 0.1 },
+      { name: "Batata doce cozida", kcal: 77, prot: 0.6, carb: 18.4, fat: 0.1 },
+      { name: "Aveia em flocos", kcal: 394, prot: 13.9, carb: 66.6, fat: 8.5 }
+    ];
+
+    let currentPhotoBase64 = "";
+    let selectedFood = null;
+
+    // Captura e redimensiona a foto localmente (economiza memória no navegador)
+    document.getElementById('camera-input').addEventListener('change', function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(event) {
+        const img = new Image();
+        img.onload = function() {
+          const canvas = document.createElement('canvas');
+          const MAX_WIDTH = 400;
+          const scale = MAX_WIDTH / img.width;
+          canvas.width = MAX_WIDTH;
+          canvas.height = img.height * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          
+          currentPhotoBase64 = canvas.toDataURL('image/jpeg', 0.7);
+          const preview = document.getElementById('preview');
+          preview.src = currentPhotoBase64;
+          preview.style.display = 'block';
+          document.getElementById('web-search-btn').style.display = 'inline-flex';
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // Abre busca na web caso o usuário queira ajuda para identificar um prato desconhecido
+    function searchWebForDish() {
+      const query = document.getElementById('food-query').value || "calorias prato refeicao";
+      window.open(`https://www.google.com/search?q=${encodeURIComponent(query + " tabela nutricional calorias")}`, '_blank');
+    }
+
+    // Pesquisa híbrida: Local (TACO) + Internet (Open Food Facts API gratuita sem chave)
+    async function searchFood() {
+      const query = document.getElementById('food-query').value.trim().toLowerCase();
+      if (!query) return;
+
+      const resultsList = document.getElementById('results-list');
+      const loader = document.getElementById('loader');
+      resultsList.innerHTML = '';
+      loader.style.display = 'block';
+
+      // 1. Filtra base local primeiro
+      const localMatches = LOCAL_DB.filter(item => item.name.toLowerCase().includes(query));
+      localMatches.forEach(item => renderResultItem(item, "Tabela TACO (Local)"));
+
+      // 2. Pesquisa na internet via API pública do Open Food Facts
+      try {
+        const url = `https://br.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page_size=8`;
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (data.products && data.products.length > 0) {
+          data.products.forEach(prod => {
+            const nutr = prod.nutriments || {};
+            const kcal = nutr['energy-kcal_100g'] || (nutr['energy_100g'] ? Math.round(nutr['energy_100g'] / 4.184) : null);
+            
+            if (kcal && prod.product_name) {
+              renderResultItem({
+                name: prod.product_name,
+                kcal: Math.round(kcal),
+                prot: parseFloat((nutr.proteins_100g || 0).toFixed(1)),
+                carb: parseFloat((nutr.carbohydrates_100g || 0).toFixed(1)),
+                fat: parseFloat((nutr.fat_100g || 0).toFixed(1))
+              }, "Open Food Facts (Web)");
+            }
+          });
+        }
+      } catch (err) {
+        console.warn("Busca online indisponível, exibindo apenas resultados locais.", err);
+      } finally {
+        loader.style.display = 'none';
+        if (resultsList.innerHTML === '') {
+          resultsList.innerHTML = '<div style="font-size:0.85rem; color:var(--muted); text-align:center; padding:10px;">Nenhum resultado encontrado. Tente termos mais simples.</div>';
+        }
+      }
+    }
+
+    function renderResultItem(food, source) {
+      const resultsList = document.getElementById('results-list');
+      const div = document.createElement('div');
+      div.className = 'result-item';
+      div.innerHTML = `
+        <div class="result-info">
+          <h4>${food.name}</h4>
+          <span>${food.kcal} kcal | P: ${food.prot}g | C: ${food.carb}g | G: ${food.fat}g (por 100g) • <em>${source}</em></span>
+        </div>
+        <span style="color: var(--primary); font-weight: bold;">+</span>
+      `;
+      div.onclick = () => selectFood(food);
+      resultsList.appendChild(div);
+    }
+
+    function selectFood(food) {
+      selectedFood = food;
+      document.getElementById('selected-food-name').textContent = `${food.name} (${food.kcal} kcal / 100g)`;
+      document.getElementById('portion-modal').style.display = 'block';
+      document.getElementById('portion-grams').focus();
+    }
+
+    function addMeal() {
+      if (!selectedFood) return;
+      const grams = parseFloat(document.getElementById('portion-grams').value) || 100;
+      const factor = grams / 100;
+
+      const meal = {
+        id: Date.now(),
+        date: new Date().toLocaleDateString('pt-BR'),
+        time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+        name: `${selectedFood.name} (${grams}g)`,
+        kcal: Math.round(selectedFood.kcal * factor),
+        prot: parseFloat((selectedFood.prot * factor).toFixed(1)),
+        carb: parseFloat((selectedFood.carb * factor).toFixed(1)),
+        fat: parseFloat((selectedFood.fat * factor).toFixed(1)),
+        photo: currentPhotoBase64 || null
+      };
+
+      const meals = JSON.parse(localStorage.getItem('nutrisnap_meals') || '[]');
+      meals.unshift(meal);
+      localStorage.setItem('nutrisnap_meals', JSON.stringify(meals));
+
+      // Reset UI
+      document.getElementById('portion-modal').style.display = 'none';
+      document.getElementById('results-list').innerHTML = '';
+      document.getElementById('food-query').value = '';
+      selectedFood = null;
+      renderHistory();
+    }
+
+    function deleteMeal(id) {
+      let meals = JSON.parse(localStorage.getItem('nutrisnap_meals') || '[]');
+      meals = meals.filter(m => m.id !== id);
+      localStorage.setItem('nutrisnap_meals', JSON.stringify(meals));
+      renderHistory();
+    }
+
+    function clearToday() {
+      const today = new Date().toLocaleDateString('pt-BR');
+      let meals = JSON.parse(localStorage.getItem('nutrisnap_meals') || '[]');
+      meals = meals.filter(m => m.date !== today);
+      localStorage.setItem('nutrisnap_meals', JSON.stringify(meals));
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const today = new Date().toLocaleDateString('pt-BR');
+      const meals = JSON.parse(localStorage.getItem('nutrisnap_meals') || '[]').filter(m => m.date === today);
+      
+      let totalKcal = 0, totalProt = 0, totalCarb = 0, totalFat = 0;
+      const list = document.getElementById('history-list');
+      list.innerHTML = '';
+
+      meals.forEach(m => {
+        totalKcal += m.kcal;
+        totalProt += m.prot;
+        totalCarb += m.carb;
+        totalFat += m.fat;
+
+        const card = document.createElement('div');
+        card.className = 'meal-card';
+        card.innerHTML = `
+          ${m.photo ? `<img src="${m.photo}" class="meal-thumb">` : `<div class="meal-thumb" style="display:flex;align-items:center;justify-content:center;font-size:1.5rem;">🍽️</div>`}
+          <div class="meal-details">
+            <h3>${m.name}</h3>
+            <div class="meal-macros">${m.time} • <strong>${m.kcal} kcal</strong> (P: ${m.prot}g | C: ${m.carb}g | G: ${m.fat}g)</div>
+          </div>
+          <button class="btn btn-sm btn-danger" onclick="deleteMeal(${m.id})">✕</button>
+        `;
+        list.appendChild(card);
+      });
+
+      document.getElementById('total-kcal').textContent = Math.round(totalKcal);
+      document.getElementById('total-prot').textContent = `${totalProt.toFixed(1)}g`;
+      document.getElementById('total-carb').textContent = `${totalCarb.toFixed(1)}g`;
+      document.getElementById('total-fat').textContent = `${totalFat.toFixed(1)}g`;
+    }
+
+    // Inicializa
+    renderHistory();
+  </script>
+</body>
+</html>
